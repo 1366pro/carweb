@@ -1,0 +1,864 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0b0f17">
+<title>Đa Khung</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* Bố cục: thanh công cụ trên cùng + "sân khấu" chứa các khung đặt tuyệt đối theo %,
+   tay kéo (gutter) nằm giữa các khung. */
+:root{
+  --bg:#0b0f17; --bar:#121826; --panel:#161d2d; --fg:#e8ecf4; --muted:#8d99b0;
+  --line:#263049; --accent:#4da3ff; --accent-fg:#04101f; --gutter:#1d2740; --danger:#ff7b72;
+  color-scheme:dark;
+}
+:root[data-theme="light"]{
+  --bg:#e9edf4; --bar:#dde3ee; --panel:#ffffff; --fg:#101828; --muted:#566176;
+  --line:#c5cddb; --accent:#1b66d6; --accent-fg:#ffffff; --gutter:#b9c3d6; --danger:#c62828;
+  color-scheme:light;
+}
+[hidden]{display:none!important}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{
+  background:var(--bg);color:var(--fg);
+  font:14px/1.4 "Be Vietnam Pro",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  display:flex;flex-direction:column;overflow:hidden;
+  padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px);
+}
+body.dragging{user-select:none;-webkit-user-select:none}
+body.dragging iframe{pointer-events:none}
+
+.btn{
+  min-width:38px;height:38px;padding:0 10px;display:inline-flex;align-items:center;justify-content:center;gap:6px;
+  border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--fg);
+  font:inherit;font-weight:500;cursor:pointer;flex:none;
+}
+.btn:hover:not(:disabled){border-color:var(--accent)}
+.btn:disabled{opacity:.4;cursor:default}
+.btn[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--accent-fg)}
+.btn:focus-visible,.gut:focus-visible,.tile:focus-visible,.chip:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
+/* Thanh công cụ */
+.top{display:flex;align-items:center;gap:10px;padding:8px 12px;background:var(--bar);border-bottom:1px solid var(--line);overflow-x:auto;flex:none}
+.top>*{flex:none}
+.brand{display:flex;align-items:center;gap:8px;font-weight:700;font-size:16px;letter-spacing:.2px;padding-right:4px}
+.brand svg{color:var(--accent)}
+.grp{display:flex;gap:6px;padding:0 10px;border-left:1px solid var(--line);border-right:1px solid var(--line)}
+.lay{flex-direction:column;gap:2px;height:46px;min-width:48px;padding:4px 6px}
+.lay small{font-size:10px;font-weight:600;line-height:1;color:inherit;opacity:.85}
+.spacer{flex:1 1 auto;min-width:8px}
+
+/* Sân khấu và các khung */
+.stage{position:relative;flex:1;min-height:0}
+.pane{position:absolute;padding:3px;container:pane/inline-size}
+.pane-in{height:100%;display:flex;flex-direction:column;background:var(--panel);border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.pane.drag-src{opacity:.55}
+.pane.drop .pane-in{outline:3px solid var(--accent);outline-offset:-3px}
+.bar{display:flex;align-items:center;gap:6px;padding:6px;background:var(--bar);border-bottom:1px solid var(--line);flex:none}
+.grip{cursor:grab;touch-action:none;padding:0 8px;min-width:34px}
+.grip:active{cursor:grabbing}
+.tabs,.acts{display:flex;gap:6px}
+.addr{flex:1 1 auto;display:flex;gap:6px;min-width:0}
+.addr input{flex:1;min-width:0;height:38px;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--fg);padding:0 12px;font:inherit}
+.addr input::placeholder{color:var(--muted)}
+.addr input:focus-visible{outline:2px solid var(--accent);outline-offset:0}
+.bar-title{display:none;color:var(--muted);font-weight:500;padding-left:4px}
+.pane.is-empty .tabs,.pane.is-empty .addr,.pane.is-empty .acts{display:none}
+.pane.is-empty .bar-title{display:block}
+.body{flex:1;min-height:0;position:relative;background:var(--panel)}
+.body iframe{position:absolute;inset:0;width:100%;height:100%;border:0;background:#fff}
+.launch,.hint{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:16px;overflow:auto;text-align:center}
+.launch .row{display:flex;flex-wrap:wrap;gap:12px;justify-content:center}
+.tile{display:flex;flex-direction:column;align-items:center;gap:8px;min-width:112px;padding:16px 14px;border:1px solid var(--line);border-radius:12px;background:var(--bar);color:var(--fg);font:inherit;font-weight:600;cursor:pointer}
+.tile:hover{border-color:var(--accent)}
+.tile svg{width:34px;height:34px;color:var(--accent)}
+.hint h3{margin:0;font-size:18px}
+.hint p{margin:0;max-width:44ch;color:var(--muted)}
+.hint .err{color:var(--danger);font-weight:500}
+.hint>svg{width:40px;height:40px;color:var(--accent)}
+.chips{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}
+.chip{display:inline-flex;align-items:center;gap:6px;min-height:36px;padding:0 14px;border:1px solid var(--line);border-radius:999px;background:var(--bar);color:var(--fg);font:inherit;font-weight:500;text-decoration:none;cursor:pointer}
+.chip:hover{border-color:var(--accent)}
+.chip svg{width:16px;height:16px}
+.btn.pri{background:var(--accent);border-color:var(--accent);color:var(--accent-fg)}
+.results{position:absolute;inset:0;overflow:auto;padding:12px;display:flex;flex-direction:column;gap:10px}
+.res-head{font-weight:600}
+.res-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px}
+.res{display:flex;gap:10px;min-width:0;padding:8px;text-align:left;border:1px solid var(--line);border-radius:10px;background:var(--bar);color:var(--fg);font:inherit;cursor:pointer}
+.res:hover{border-color:var(--accent)}
+.res:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.res img{flex:none;width:120px;height:68px;border-radius:6px;object-fit:cover;background:var(--panel)}
+.res-x{display:flex;flex-direction:column;gap:4px;min-width:0}
+.res-t{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-weight:600;overflow-wrap:anywhere}
+.res-c{color:var(--muted);font-size:12px}
+.results .err{margin:0;color:var(--danger);font-weight:500}
+.results .muted{margin:0;color:var(--muted)}
+.res-msg{flex:1;min-height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;text-align:center}
+.res-msg h3{margin:0;font-size:18px}
+.res-msg p{margin:0;max-width:44ch;color:var(--muted)}
+.res-msg>svg{width:40px;height:40px;color:var(--accent)}
+.chips.more{justify-content:center}
+.pane:not(.t-map) .a-route{display:none}
+.route{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:6px;background:var(--bar);border-bottom:1px solid var(--line);flex:none}
+.route input{flex:1 1 150px;min-width:0;height:38px;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--fg);padding:0 12px;font:inherit}
+.route input::placeholder{color:var(--muted)}
+.route input:focus-visible{outline:2px solid var(--accent);outline-offset:0}
+.modes{display:flex;gap:4px;flex:none}
+.modes .btn{min-width:38px;padding:0 8px}
+.r-go,.r-nav{flex:none}
+dialog{width:min(92vw,520px);padding:20px;border:1px solid var(--line);border-radius:12px;background:var(--panel);color:var(--fg);font:inherit}
+dialog::backdrop{background:rgba(0,0,0,.55)}
+dialog h2{margin:0 0 8px;font-size:18px}
+dialog p,dialog li{color:var(--muted)}
+dialog p{margin:0 0 8px}
+dialog ol{margin:0 0 14px;padding-left:20px}
+dialog li{margin-bottom:4px}
+dialog a{color:var(--accent)}
+dialog input{width:100%;height:40px;padding:0 12px;border:1px solid var(--line);border-radius:8px;background:var(--bar);color:var(--fg);font:inherit}
+dialog input:focus-visible{outline:2px solid var(--accent);outline-offset:0}
+.dlg-row{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+.dlg-state{margin-top:8px;font-size:12px;color:var(--muted)}
+.note{display:flex;align-items:center;gap:8px;padding:4px 8px;background:var(--bar);border-top:1px solid var(--line);color:var(--muted);font-size:12px;flex:none}
+.note span{flex:1;min-width:0}
+.note button{border:0;background:none;color:var(--accent);font:inherit;font-size:12px;font-weight:600;cursor:pointer;padding:4px}
+
+@container pane (max-width:440px){.tabs,.a-reload{display:none}}
+@container pane (max-width:330px){.a-ext{display:none}}
+
+/* Tay kéo thay đổi kích thước */
+.gut{position:absolute;z-index:5;touch-action:none;outline-offset:-2px}
+.gut::after{content:"";position:absolute;border-radius:4px;background:var(--gutter);transition:background .15s}
+.gut:hover::after,.gut.on::after,.gut:focus-visible::after{background:var(--accent)}
+.gut.hz{width:16px;margin-left:-8px;cursor:col-resize}
+.gut.hz::after{left:6px;right:6px;top:30%;bottom:30%}
+.gut.vt{height:16px;margin-top:-8px;cursor:row-resize}
+.gut.vt::after{top:6px;bottom:6px;left:30%;right:30%}
+
+.ghost{position:fixed;left:0;top:0;z-index:50;pointer-events:none;padding:8px 14px;border-radius:8px;background:var(--accent);color:var(--accent-fg);font-weight:600;box-shadow:0 6px 24px rgba(0,0,0,.35)}
+.toast{position:fixed;left:50%;bottom:calc(18px + env(safe-area-inset-bottom,0px));transform:translate(-50%,20px);max-width:min(92vw,520px);padding:10px 16px;border-radius:10px;background:var(--fg);color:var(--bg);font-weight:500;opacity:0;pointer-events:none;transition:opacity .2s,transform .2s;z-index:60}
+.toast.show{opacity:1;transform:translate(-50%,0)}
+noscript{display:block;padding:24px;text-align:center}
+@media (prefers-reduced-motion:reduce){.gut::after,.toast{transition:none}}
+@media (max-width:640px){.lbl{display:none}}
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="brand">
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="2" y="2" width="12" height="20" rx="3"/><rect x="16" y="2" width="6" height="9" rx="2"/><rect x="16" y="13" width="6" height="9" rx="2"/></svg>
+    Đa Khung
+  </div>
+  <div class="grp" id="layouts" role="group" aria-label="Chia bố cục"></div>
+  <button type="button" class="btn" id="flip" title="Xoay bố cục ngang/dọc" aria-label="Xoay bố cục ngang/dọc"><span class="ic"></span><span class="lbl">Xoay</span></button>
+  <span class="spacer"></span>
+  <button type="button" class="btn" id="key" title="Nhập khóa YouTube Data API để tìm video theo từ khóa"><span class="ic"></span><span class="lbl">Khóa YouTube</span></button>
+  <button type="button" class="btn" id="save" title="Lưu bố cục vào địa chỉ trang để đánh dấu (bookmark)"><span class="ic"></span><span class="lbl">Lưu cài đặt</span></button>
+  <button type="button" class="btn" id="theme" title="Đổi giao diện sáng/tối" aria-label="Đổi giao diện sáng/tối"><span class="ic"></span></button>
+  <button type="button" class="btn" id="fs" title="Toàn màn hình" aria-label="Toàn màn hình"><span class="ic"></span></button>
+</header>
+<main class="stage" id="stage"></main>
+<div class="ghost" id="ghost" hidden></div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<dialog id="keydlg" aria-labelledby="keytitle">
+  <form id="keyform" autocomplete="off">
+    <h2 id="keytitle">Khóa YouTube Data API</h2>
+    <p>Khóa này cho phép tìm video theo từ khóa trong khung YouTube. Miễn phí, khoảng 100 lượt tìm mỗi ngày.</p>
+    <ol>
+      <li>Vào <a href="https://console.cloud.google.com/apis/library/youtube.googleapis.com" target="_blank" rel="noopener">Google Cloud Console</a>, chọn hoặc tạo một dự án, rồi bấm Bật (Enable) cho "YouTube Data API v3".</li>
+      <li>Vào Thông tin xác thực (Credentials), chọn Tạo thông tin xác thực, rồi Khóa API.</li>
+      <li>Nên giới hạn khóa theo "HTTP referrers" bằng địa chỉ trang này để người khác không dùng được.</li>
+      <li>Dán khóa vào ô bên dưới.</li>
+    </ol>
+    <input type="password" id="keyinp" autocomplete="new-password" spellcheck="false" placeholder="Dán khóa API vào đây" aria-label="Khóa API">
+    <div class="dlg-state" id="keystate"></div>
+    <div class="dlg-row">
+      <button type="submit" class="btn pri">Lưu khóa</button>
+      <button type="button" class="btn" id="keydel">Xóa khóa</button>
+      <button type="button" class="btn" id="keyclose">Đóng</button>
+    </div>
+    <p class="dlg-state">Khóa chỉ lưu trong trình duyệt này và không nằm trong liên kết "Lưu cài đặt".</p>
+  </form>
+</dialog>
+<noscript>Cần bật JavaScript để dùng Đa Khung.</noscript>
+
+<script>
+(()=>{
+'use strict';
+
+/* ---------- Tiện ích ---------- */
+const $=s=>document.querySelector(s);
+const clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
+const enc=encodeURIComponent;
+const esc=s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+const MIN=0.12, KEY='dakhung.v1';
+const b64e=s=>{const b=new TextEncoder().encode(s);let r='';b.forEach(c=>r+=String.fromCharCode(c));return btoa(r).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')};
+const b64d=s=>{s=s.replace(/-/g,'+').replace(/_/g,'/');while(s.length%4)s+='=';return new TextDecoder().decode(Uint8Array.from(atob(s),c=>c.charCodeAt(0)))};
+
+/* ---------- Biểu tượng ---------- */
+const svg=(d,s=18)=>`<svg viewBox="0 0 24 24" width="${s}" height="${s}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+const dot=(x,y)=>`<circle cx="${x}" cy="${y}" r="1.4" fill="currentColor" stroke="none"/>`;
+const PATH={
+  yt:'<rect x="3" y="5" width="18" height="14" rx="4"/><path d="M10 9.5v5l4.5-2.5z" fill="currentColor"/>',
+  map:'<path d="M12 21s7-6.2 7-11.5A7 7 0 0 0 5 9.5C5 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/>',
+  web:'<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.2 3 14.8 0 18M12 3c-3 3.2-3 14.8 0 18"/>',
+  grip:dot(9,6)+dot(15,6)+dot(9,12)+dot(15,12)+dot(9,18)+dot(15,18),
+  reload:'<path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/>',
+  ext:'<path d="M14 4h6v6M20 4l-9 9"/><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/>',
+  expand:'<path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7"/>',
+  shrink:'<path d="M20 10h-6V4M4 14h6v6M14 10l7-7M3 21l7-7"/>',
+  close:'<path d="M6 6l12 12M18 6L6 18"/>',
+  go:'<path d="M5 12h14M13 6l6 6-6 6"/>',
+  sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5L19 19M5 19l1.5-1.5M17.5 6.5L19 5"/>',
+  moon:'<path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z"/>',
+  save:'<path d="M6 3h12v18l-6-4-6 4z"/>',
+  full:'<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>',
+  rotate:'<path d="M4 12a8 8 0 0 1 14-5.3M20 4v4h-4"/><path d="M20 12a8 8 0 0 1-14 5.3M4 20v-4h4"/>',
+  pin:'<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/><circle cx="12" cy="12" r="8"/>',
+  key:'<circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M16 7l3 3M14 9l2 2"/>',
+  list:'<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>',
+  car:'<path d="M5 15l1.6-5.2A2 2 0 0 1 8.5 8.4h7a2 2 0 0 1 1.9 1.4L19 15"/><rect x="3" y="15" width="18" height="4" rx="1.5"/><path d="M6.5 19v1.5M17.5 19v1.5"/>',
+  walk:'<circle cx="13" cy="4.5" r="1.8"/><path d="M12 8.5l-2.5 4 2.5 2v6M12 8.5l3 2.5 2.5.5M9.5 12.5L7.5 16M12 14.5l3 3"/>',
+  bike:'<circle cx="6" cy="16" r="3.5"/><circle cx="18" cy="16" r="3.5"/><path d="M6 16l4-8h5l3 8M10 8l3.5 8M9 5h3"/>',
+  bus:'<rect x="5" y="3" width="14" height="15" rx="2"/><path d="M5 11h14M8 18v2.5M16 18v2.5M9 7h6"/><circle cx="8.5" cy="14.5" r=".8" fill="currentColor"/><circle cx="15.5" cy="14.5" r=".8" fill="currentColor"/>',
+  swap:'<path d="M7 4L3 8l4 4M3 8h14M17 20l4-4-4-4M21 16H7"/>',
+  route:'<circle cx="6" cy="19" r="2"/><circle cx="18" cy="5" r="2"/><path d="M8 19h6a3 3 0 0 0 0-6h-4a3 3 0 0 1 0-6h6"/>',
+  nav:'<path d="M12 3l7 17-7-4-7 4z"/>',
+  cast:'<path d="M3 8V6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-6"/><path d="M3 12a9 9 0 0 1 9 9M3 16a5 5 0 0 1 5 5"/><circle cx="3.5" cy="20.5" r=".8" fill="currentColor"/>'
+};
+const I=Object.fromEntries(Object.entries(PATH).map(([k,v])=>[k,svg(v)]));
+const LABEL={yt:'YouTube',map:'Google Maps',web:'Trang web',cast:'AirDroid Cast'};
+const CAST_URL='https://webcast.airdroid.com/';
+const PH={yt:'Gõ từ khóa để tìm, hoặc dán liên kết YouTube',map:'Địa điểm, hoặc "A → B" để chỉ đường',web:'Nhập địa chỉ trang web, ví dụ vi.wikipedia.org',cast:'Địa chỉ AirDroid Cast Web'};
+
+/* ---------- Cây bố cục ----------
+   Mỗi nút: {d:'h'|'v', s:[tỉ lệ], k:[con]}; con là số (chỉ số khung) hoặc nút.
+   'h' = các khung đứng cạnh nhau; 'v' = xếp chồng. Nút "Xoay" đảo h/v khi vẽ. */
+const L=(d,s,k)=>({d,s,k});
+const PRESETS=[
+  {id:'1',   label:'1',     name:'Một khung',            n:1, tree:()=>0},
+  {id:'50',  label:'50/50', name:'Chia đôi 50/50',       n:2, tree:()=>L('h',[.5,.5],[0,1])},
+  {id:'70',  label:'70/30', name:'Chia 70/30',           n:2, tree:()=>L('h',[.7,.3],[0,1])},
+  {id:'30',  label:'30/70', name:'Chia 30/70',           n:2, tree:()=>L('h',[.3,.7],[0,1])},
+  {id:'3',   label:'3 khung', name:'Chia ba khung bằng nhau', n:3, tree:()=>L('h',[1/3,1/3,1/3],[0,1,2])},
+  {id:'1+2', label:'1 + 2', name:'Một khung lớn + hai khung nhỏ', n:3, tree:()=>L('h',[.6,.4],[0,L('v',[.5,.5],[1,2])])},
+  {id:'2+1', label:'2 + 1', name:'Hai khung nhỏ + một khung lớn', n:3, tree:()=>L('h',[.4,.6],[L('v',[.5,.5],[0,1]),2])}
+];
+
+function okNode(x){
+  if(typeof x==='number') return Number.isInteger(x);
+  if(!x||(x.d!=='h'&&x.d!=='v')||!Array.isArray(x.k)||!Array.isArray(x.s)||x.k.length<2||x.k.length!==x.s.length) return false;
+  if(!x.s.every(v=>typeof v==='number'&&v>0&&v<1)) return false;
+  if(Math.abs(x.s.reduce((a,b)=>a+b,0)-1)>0.001) return false;
+  return x.k.every(okNode);
+}
+function leaves(x,a){ if(typeof x==='number') a.push(x); else x.k.forEach(c=>leaves(c,a)); return a; }
+function validTree(t,n){ if(!okNode(t)) return false; const a=leaves(t,[]).sort((p,q)=>p-q); return a.length===n&&a.every((v,i)=>v===i); }
+
+function place(node,x,y,w,h,out,flip){
+  if(typeof node==='number'){ out.panes[node]={x,y,w,h}; return; }
+  const dir=flip?(node.d==='h'?'v':'h'):node.d;
+  const total=dir==='h'?w:h;
+  let pos=dir==='h'?x:y;
+  node.k.forEach((c,i)=>{
+    const len=node.s[i]*total;
+    if(dir==='h') place(c,pos,y,len,h,out,flip); else place(c,x,pos,w,len,out,flip);
+    pos+=len;
+    if(i<node.k.length-1) out.gutters.push({node,i,dir,total,x:dir==='h'?pos:x,y:dir==='h'?y:pos,len:dir==='h'?h:w});
+  });
+}
+
+/* ---------- Nội dung các loại khung ---------- */
+function ytParse(s){
+  s=s.trim(); if(!s) return null;
+  if(/^[\w-]{11}$/.test(s)) return {id:s};
+  let u; try{u=new URL(/^https?:\/\//i.test(s)?s:'https://'+s)}catch{return null}
+  const h=u.hostname.replace(/^(www|m)\./,'');
+  const list=u.searchParams.get('list');
+  let id=null;
+  if(h==='youtu.be') id=u.pathname.slice(1).split('/')[0];
+  else if(h.endsWith('youtube.com')||h.endsWith('youtube-nocookie.com')){
+    if(u.pathname==='/watch') id=u.searchParams.get('v');
+    else{ const m=u.pathname.match(/^\/(?:embed|shorts|live|v)\/([\w-]{11})/); if(m) id=m[1]; }
+  } else return null;
+  if(id&&!/^[\w-]{11}$/.test(id)) id=null;
+  if(!id&&!list) return null;
+  const t=(u.searchParams.get('t')||'').match(/^\d+/);
+  return {id,list,start:t?t[0]:null};
+}
+function ytInfo(v){
+  const p=ytParse(v);
+  if(!p) return {err:'Chưa nhận ra liên kết YouTube. Hãy dán đường dẫn video hoặc danh sách phát.',open:'https://www.youtube.com/results?search_query='+enc(v),openLabel:'Tìm trên YouTube'};
+  const q=new URLSearchParams({rel:'0',playsinline:'1'});
+  let src;
+  if(p.id){ if(p.list) q.set('list',p.list); if(p.start) q.set('start',p.start); src='https://www.youtube-nocookie.com/embed/'+p.id+'?'+q; }
+  else{ q.set('list',p.list); src='https://www.youtube-nocookie.com/embed/videoseries?'+q; }
+  return {src,open:p.id?'https://www.youtube.com/watch?v='+p.id+(p.list?'&list='+p.list:''):'https://www.youtube.com/playlist?list='+p.list};
+}
+const dec=s=>{try{return decodeURIComponent(s.replace(/\+/g,' '))}catch{return s}};
+function mapPlace(q,z){ return {src:'https://maps.google.com/maps?q='+enc(q)+'&hl=vi&z='+(z||15)+'&output=embed',open:'https://www.google.com/maps/search/?api=1&query='+enc(q)}; }
+const MY=/^(vị trí của tôi|vi tri cua toi|my location)$/i;
+const ROUTE_SPLIT=/\s*(?:→|->|=>)\s*|\s+đến\s+/i;
+const MODE_NAME={d:'driving',w:'walking',b:'bicycling',r:'transit'};
+const MODE_LABEL={d:'Ô tô',w:'Đi bộ',b:'Xe đạp',r:'Phương tiện công cộng'};
+function splitRoute(v){ const p=String(v||'').trim().split(ROUTE_SPLIT); return p.length===2&&p[0]&&p[1]?p:null; }
+/* Liên kết mở ứng dụng/tab Google Maps; ô tô, đi bộ, xe đạp sẽ vào chế độ dẫn đường từng bước. */
+function navUrl(a,b,m){
+  m=m||'d';
+  let u='https://www.google.com/maps/dir/?api=1&destination='+enc(b)+'&travelmode='+MODE_NAME[m];
+  if(a) u+='&origin='+enc(a);
+  if(m!=='r') u+='&dir_action=navigate';
+  return u;
+}
+function mapRoute(a,b,m){ return {src:'https://maps.google.com/maps?saddr='+enc(a)+'&daddr='+enc(b)+'&dirflg='+(m||'d')+'&hl=vi&output=embed',open:navUrl(a,b,m)}; }
+function mapInfo(v,m){
+  v=v.trim();
+  if(/^https?:\/\//i.test(v)&&/(google\.[\w.]+\/maps|maps\.google\.|goo\.gl|maps\.app)/i.test(v)){
+    try{
+      const u=new URL(v);
+      const dir=u.pathname.match(/\/dir\/([^/]*)\/([^/@]+)/); if(dir&&dir[1]&&dir[2]) return mapRoute(dec(dir[1]),dec(dir[2]),m);
+      const pl=u.pathname.match(/\/place\/([^/@]+)/); if(pl) return mapPlace(dec(pl[1]));
+      const q=u.searchParams.get('q'); if(q) return mapPlace(q);
+      const at=u.pathname.match(/@(-?\d+\.\d+),(-?\d+\.\d+)(?:,(\d+(?:\.\d+)?)z)?/); if(at) return mapPlace(at[1]+','+at[2],at[3]?Math.round(+at[3]):15);
+    }catch{}
+    return {err:'Không đọc được liên kết bản đồ này (liên kết rút gọn không dùng được). Hãy nhập tên địa điểm.'};
+  }
+  const parts=splitRoute(v);
+  if(parts) return mapRoute(parts[0],parts[1],m);
+  return mapPlace(v);
+}
+function webInfo(v){
+  v=v.trim();
+  if(/\s/.test(v)||!/[.:]/.test(v)) return {err:'Hãy nhập địa chỉ trang web, ví dụ vi.wikipedia.org.'};
+  const s=/^[a-z][a-z0-9+.-]*:\/\//i.test(v)?v:'https://'+v;
+  let u; try{u=new URL(s)}catch{return {err:'Địa chỉ trang web chưa hợp lệ.'}}
+  if(!/^https?:$/.test(u.protocol)) return {err:'Chỉ hỗ trợ địa chỉ http và https.'};
+  return {src:u.href,open:u.href};
+}
+const resolve=(t,v,m)=>t==='yt'?ytInfo(v):t==='map'?mapInfo(v,m):webInfo(v);
+const DEFAULT_OPEN={yt:'https://www.youtube.com/',map:'https://www.google.com/maps',web:'',cast:CAST_URL};
+const WINDY='https://embed.windy.com/embed2.html?lat=16.0&lon=106.0&zoom=5&level=surface&overlay=wind&menu=&message=true&marker=&calendar=now&type=map&location=coordinates&metricWind=km%2Fh&metricTemp=%C2%B0C';
+const CHIPS={
+  yt:[],
+  cast:[{l:'Mở AirDroid Cast',v:CAST_URL}],
+  map:[{l:'Chỉ đường',act:'route'},{l:'Vị trí của tôi',act:'geo'},{l:'Hà Nội',v:'Hà Nội'},{l:'TP. Hồ Chí Minh',v:'Thành phố Hồ Chí Minh'},{l:'Đà Nẵng',v:'Đà Nẵng'}],
+  web:[{l:'Wikipedia',v:'https://vi.wikipedia.org/'},{l:'Windy – thời tiết',v:WINDY}]
+};
+const TEXT={
+  yt:['YouTube','Gõ từ khóa vào ô phía trên để tìm video, hoặc dán liên kết video hay danh sách phát rồi nhấn Enter. Tìm kiếm cần khóa API (nút "Khóa YouTube" trên thanh công cụ).'],
+  cast:['AirDroid Cast','Phản chiếu màn hình điện thoại lên khung này. Mở trang AirDroid Cast Web, rồi dùng ứng dụng AirDroid Cast trên điện thoại quét mã QR hoặc nhập mã cast. Điện thoại và thiết bị này cần cùng một mạng.'],
+  map:['Google Maps','Nhập tên địa điểm hoặc địa chỉ. Bấm "Chỉ đường" (hoặc gõ "A → B") để xem đường đi bằng ô tô, đi bộ, xe đạp hay phương tiện công cộng.'],
+  web:['Trang web','Nhập địa chỉ trang. Một số trang (như Google, Facebook, ngân hàng) không cho phép hiển thị trong khung.']
+};
+function hintHTML(t,info){
+  const [h,p]=TEXT[t];
+  let s=I[t].replace('width="18" height="18"','width="40" height="40"');
+  s+=`<h3>${h}</h3>`;
+  if(info&&info.err) s+=`<p class="err">${esc(info.err)}</p>`;
+  else s+=`<p>${esc(p)}</p>`;
+  let chips=CHIPS[t].map((c,i)=>`<button type="button" class="chip" data-i="${i}">${c.act==='geo'?I.pin:''}${esc(c.l)}</button>`).join('');
+  if(info&&info.err&&info.open) chips+=`<a class="chip" href="${esc(info.open)}" target="_blank" rel="noopener">${esc(info.openLabel||'Mở tab mới')}</a>`;
+  if(!(info&&info.err)&&t==='yt') chips+=`<a class="chip" href="https://www.youtube.com/" target="_blank" rel="noopener">Mở YouTube ${I.ext.replace('width="18" height="18"','width="16" height="16"')}</a>`;
+  if(chips) s+=`<div class="chips">${chips}</div>`;
+  return s;
+}
+
+/* ---------- Trạng thái ---------- */
+const stage=$('#stage'), ghost=$('#ghost');
+let state, panes=[], focus=null, noteDismissed=false, saveTimer=0;
+
+function defaults(){
+  return {
+    st:{preset:'50',n:2,flip:matchMedia('(orientation: portrait)').matches,theme:'dark',tree:PRESETS[1].tree()},
+    pd:[{t:null,v:''},{t:'map',v:'Hà Nội'},{t:null,v:''}]
+  };
+}
+function load(){
+  let raw=null;
+  const m=/^#s=([\w-]+)$/.exec(location.hash);
+  try{ if(m) raw=b64d(m[1]); }catch{}
+  if(!raw){ try{raw=localStorage.getItem(KEY)}catch{} }
+  if(!raw) return null;
+  try{
+    const o=JSON.parse(raw);
+    const n=o.n;
+    if(![1,2,3].includes(n)||!validTree(o.tr,n)||!Array.isArray(o.pn)) return null;
+    const pd=[0,1,2].map(i=>{const r=o.pn[i]||[];const t=['yt','map','web','cast'].includes(r[0])?r[0]:null;return {t,v:t&&typeof r[1]==='string'?r[1].slice(0,2000):'',m:r[2]}});
+    return {st:{preset:String(o.p||'custom'),n,flip:!!o.f,theme:o.th==='light'?'light':'dark',tree:o.tr},pd};
+  }catch{return null}
+}
+function serialize(){
+  return JSON.stringify({p:state.preset,n:state.n,f:state.flip?1:0,th:state.theme,tr:state.tree,pn:panes.map(p=>[p.t,p.v,p.m])});
+}
+function save(){
+  clearTimeout(saveTimer);
+  saveTimer=setTimeout(()=>{try{localStorage.setItem(KEY,serialize())}catch{}},250);
+}
+let toastTimer=0;
+function toast(msg){
+  const t=$('#toast'); t.textContent=msg; t.classList.add('show');
+  clearTimeout(toastTimer); toastTimer=setTimeout(()=>t.classList.remove('show'),3600);
+}
+
+/* ---------- Khung (pane) ---------- */
+class Pane{
+  constructor(d){
+    this.t=d.t||null; this.v=d.v||'';
+    this.m=['d','w','b','r'].includes(d.m)?d.m:'d';
+    this.rt=d.t==='map'&&!!splitRoute(d.v);
+    this.myPos=''; this.loaded=''; this.active=false; this.frame=null; this.info=null; this.sr=null; this.sid=0;
+    const e=this.el=document.createElement('section');
+    e.className='pane';
+    e.innerHTML=`<div class="pane-in">
+      <div class="bar">
+        <button type="button" class="btn grip" title="Giữ và kéo sang khung khác để đổi chỗ" aria-label="Giữ và kéo sang khung khác để đổi chỗ">${I.grip}</button>
+        <span class="bar-title">Chọn nội dung cho khung này</span>
+        <div class="tabs" role="group" aria-label="Loại nội dung">
+          ${['yt','map','web','cast'].map(k=>`<button type="button" class="btn tab" data-t="${k}" title="${LABEL[k]}" aria-label="${LABEL[k]}">${I[k]}</button>`).join('')}
+        </div>
+        <form class="addr" autocomplete="off">
+          <input type="text" inputmode="url" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="go" aria-label="Địa chỉ hoặc từ khóa">
+          <button type="submit" class="btn go" title="Mở" aria-label="Mở">${I.go}</button>
+        </form>
+        <div class="acts">
+          <button type="button" class="btn a-route" title="Chỉ đường" aria-label="Chỉ đường" aria-pressed="false">${I.route}</button>
+          <button type="button" class="btn a-back" title="Quay lại kết quả tìm kiếm" aria-label="Quay lại kết quả tìm kiếm" hidden>${I.list}</button>
+          <button type="button" class="btn a-reload" title="Tải lại" aria-label="Tải lại">${I.reload}</button>
+          <button type="button" class="btn a-ext" title="Mở trong tab mới" aria-label="Mở trong tab mới">${I.ext}</button>
+          <button type="button" class="btn a-focus" title="Phóng to khung này" aria-label="Phóng to khung này" aria-pressed="false">${I.expand}</button>
+          <button type="button" class="btn a-clear" title="Đóng nội dung, chọn lại" aria-label="Đóng nội dung, chọn lại">${I.close}</button>
+        </div>
+      </div>
+      <form class="route" autocomplete="off" hidden>
+        <input type="text" class="r-from" placeholder="Điểm đi (để trống = vị trí của tôi)" aria-label="Điểm đi" autocapitalize="off" spellcheck="false">
+        <button type="button" class="btn r-swap" title="Đổi chiều đi và đến" aria-label="Đổi chiều đi và đến">${I.swap}</button>
+        <input type="text" class="r-to" placeholder="Điểm đến" aria-label="Điểm đến" autocapitalize="off" spellcheck="false" enterkeyhint="go">
+        <div class="modes" role="group" aria-label="Phương tiện">
+          ${[['d',I.car],['w',I.walk],['b',I.bike],['r',I.bus]].map(([k,ic])=>`<button type="button" class="btn mode" data-m="${k}" title="${MODE_LABEL[k]}" aria-label="${MODE_LABEL[k]}" aria-pressed="false">${ic}</button>`).join('')}
+        </div>
+        <button type="submit" class="btn pri r-go">${I.route}<span>Chỉ đường</span></button>
+        <button type="button" class="btn r-nav" title="Mở Google Maps để dẫn đường từng bước">${I.nav}<span>Dẫn đường</span></button>
+      </form>
+      <div class="body">
+        <div class="launch"><div class="row">
+          ${['yt','map','web','cast'].map(k=>`<button type="button" class="tile" data-t="${k}">${I[k]}${LABEL[k]}</button>`).join('')}
+        </div></div>
+        <div class="hint"></div>
+        <div class="results" hidden></div>
+      </div>
+      <div class="note"><span>Khung trống hoặc báo lỗi? Trang này có thể không cho phép hiển thị trong khung.</span><button type="button" class="n-open">Mở tab mới</button><button type="button" class="n-x" aria-label="Ẩn ghi chú">${I.close.replace('width="18" height="18"','width="14" height="14"')}</button></div>
+    </div>`;
+    const q=s=>e.querySelector(s);
+    this.body=q('.body'); this.launch=q('.launch'); this.hint=q('.hint'); this.input=q('.addr input');
+    this.tabs=[...e.querySelectorAll('.tab')]; this.note=q('.note');
+    this.route=q('.route'); this.rFrom=q('.r-from'); this.rTo=q('.r-to'); this.bRoute=q('.a-route');
+    this.modeBtns=[...e.querySelectorAll('.mode')];
+    this.bBack=q('.a-back'); this.results=q('.results'); this.bReload=q('.a-reload'); this.bExt=q('.a-ext'); this.bFocus=q('.a-focus');
+
+    e.querySelectorAll('.tab,.tile').forEach(b=>b.addEventListener('click',()=>this.setType(b.dataset.t)));
+    q('.addr').addEventListener('submit',ev=>{ev.preventDefault();this.go(this.input.value)});
+    this.bReload.addEventListener('click',()=>this.syncFrame(true));
+    this.bExt.addEventListener('click',()=>{
+      const searching=this.t==='yt'&&this.sr&&!this.v;
+      const u=(this.info&&this.info.open)||(searching?'https://www.youtube.com/results?search_query='+enc(this.sr.q):DEFAULT_OPEN[this.t]);
+      if(u) window.open(u,'_blank','noopener');
+    });
+    this.bFocus.addEventListener('click',()=>{focus=focus===this?null:this;layout()});
+    q('.a-clear').addEventListener('click',()=>{this.t=null;this.v='';this.sr=null;this.sid++;this.rt=false;this.render();save()});
+    this.bBack.addEventListener('click',()=>{this.v='';this.render();save()});
+    this.bRoute.addEventListener('click',()=>{this.rt=!this.rt;this.render();if(this.rt) this.rTo.focus({preventScroll:true})});
+    this.route.addEventListener('submit',ev=>{ev.preventDefault();this.routeGo()});
+    this.modeBtns.forEach(b=>b.addEventListener('click',()=>{this.m=b.dataset.m;this.render();save()}));
+    q('.r-swap').addEventListener('click',()=>this.swapRoute());
+    q('.r-nav').addEventListener('click',()=>this.openNav());
+    this.results.addEventListener('click',ev=>{
+      const r=ev.target.closest('[data-id]');
+      if(r){this.v='https://www.youtube.com/watch?v='+r.dataset.id;this.render();save();return;}
+      const a=ev.target.closest('[data-act]'); if(!a||!this.sr) return;
+      if(a.dataset.act==='key') openKey();
+      else if(a.dataset.act==='more') this.search(this.sr.q,true);
+      else if(a.dataset.act==='retry') this.search(this.sr.q);
+    });
+    q('.n-open').addEventListener('click',()=>{if(this.info&&this.info.open) window.open(this.info.open,'_blank','noopener')});
+    q('.n-x').addEventListener('click',()=>{noteDismissed=true;panes.forEach(p=>p.render())});
+    this.hint.addEventListener('click',ev=>{
+      const b=ev.target.closest('[data-i]'); if(!b) return;
+      const c=CHIPS[this.t][+b.dataset.i];
+      if(c.act==='geo') geo(this);
+      else if(c.act==='route'){ this.rt=true; this.render(); this.rTo.focus({preventScroll:true}); }
+      else this.go(c.v);
+    });
+    q('.grip').addEventListener('pointerdown',ev=>startDrag(this,ev));
+    stage.append(e);
+    this.render();
+  }
+  title(){return this.t?LABEL[this.t]:'Khung trống'}
+  setType(k){
+    if(this.t===k) return;
+    this.t=k; this.v=k==='cast'?CAST_URL:''; this.sr=null; this.sid++; this.rt=false; this.render(); save();
+    this.input.focus({preventScroll:true});
+  }
+  go(v){
+    v=String(v||'').trim();
+    if(this.t==='yt'&&v&&!ytParse(v)){ this.search(v); return; }
+    if(this.t==='map'&&splitRoute(v)) this.rt=true;
+    this.v=v;
+    if(this.t==='yt'&&!v){ this.sr=null; this.sid++; }
+    this.render(); save();
+  }
+  locate(){
+    return new Promise(res=>{
+      if(!navigator.geolocation){ toast('Thiết bị không hỗ trợ định vị.'); res(''); return; }
+      navigator.geolocation.getCurrentPosition(
+        r=>{ this.myPos=r.coords.latitude.toFixed(6)+','+r.coords.longitude.toFixed(6); res(this.myPos); },
+        ()=>{ toast('Không lấy được vị trí. Hãy cho phép định vị hoặc nhập điểm đi.'); res(''); },
+        {enableHighAccuracy:true,timeout:10000,maximumAge:30000}
+      );
+    });
+  }
+  async routeGo(){
+    let a=this.rFrom.value.trim(); const b=this.rTo.value.trim();
+    if(!b){ toast('Hãy nhập điểm đến.'); this.rTo.focus(); return; }
+    if(!a||MY.test(a)){ a=await this.locate(); if(!a) return; }
+    this.go(a+' → '+b);
+  }
+  swapRoute(){
+    let a=this.rFrom.value.trim(); const b=this.rTo.value.trim();
+    if(MY.test(a)) a=this.myPos||'';
+    this.rFrom.value=b; this.rTo.value=a;
+    if(splitRoute(this.v)&&a&&b) this.go(b+' → '+a);
+  }
+  openNav(){
+    const a=this.rFrom.value.trim(), b=this.rTo.value.trim();
+    if(!b){ toast('Hãy nhập điểm đến.'); this.rTo.focus(); return; }
+    window.open(navUrl(MY.test(a)?'':a,b,this.m),'_blank','noopener');
+  }
+  async search(q,more){
+    const id=++this.sid, key=getKey(), prev=more&&this.sr?this.sr:null;
+    this.v='';
+    if(!key){ this.sr={q,items:[]}; this.sr.err='nokey'; this.render(); save(); return; }
+    const sr=this.sr={q,items:prev?prev.items:[],next:prev?prev.next:'',loading:true};
+    this.render(); save();
+    try{
+      const p=new URLSearchParams({part:'snippet',type:'video',videoEmbeddable:'true',maxResults:'12',regionCode:'VN',relevanceLanguage:'vi',q,key});
+      if(prev&&prev.next) p.set('pageToken',prev.next);
+      const r=await fetch('https://www.googleapis.com/youtube/v3/search?'+p);
+      const j=await r.json().catch(()=>({}));
+      if(id!==this.sid) return;
+      sr.loading=false;
+      if(!r.ok) Object.assign(sr,apiErr(j));
+      else{
+        sr.next=j.nextPageToken||'';
+        (j.items||[]).forEach(it=>{
+          if(!it.id||!it.id.videoId) return;
+          const sn=it.snippet||{}, th=sn.thumbnails||{};
+          sr.items.push({id:it.id.videoId,title:unent(sn.title),ch:unent(sn.channelTitle),th:(th.medium||th.default||{}).url||''});
+        });
+      }
+    }catch{
+      if(id!==this.sid) return;
+      sr.loading=false; sr.err='Không kết nối được tới YouTube. Hãy kiểm tra mạng rồi thử lại.';
+    }
+    if(this.sr===sr) this.render();
+  }
+  render(){
+    const {t,v}=this;
+    this.el.classList.toggle('is-empty',!t);
+    this.tabs.forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.t===t)));
+    const resultsMode=t==='yt'&&!!this.sr&&!v;
+    this.input.value=resultsMode?this.sr.q:v;
+    this.input.placeholder=t?PH[t]:'';
+    this.info=(t&&v)?resolve(t,v,this.m):null;
+    const isMap=t==='map';
+    this.el.classList.toggle('t-map',isMap);
+    this.route.hidden=!(isMap&&this.rt);
+    this.bRoute.setAttribute('aria-pressed',String(isMap&&this.rt));
+    this.modeBtns.forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.m===this.m)));
+    if(isMap){
+      const rp=splitRoute(v);
+      if(rp){ this.rFrom.value=(this.myPos&&rp[0]===this.myPos)?'Vị trí của tôi':rp[0]; this.rTo.value=rp[1]; }
+      else if(v){ this.rFrom.value=''; this.rTo.value=v; }
+    }
+    const ok=!!(this.info&&this.info.src);
+    this.launch.hidden=!!t;
+    this.hint.hidden=!t||ok||resultsMode;
+    this.results.hidden=!resultsMode;
+    if(resultsMode) this.results.innerHTML=resultsHTML(this.sr);
+    else if(t&&!ok) this.hint.innerHTML=hintHTML(t,this.info);
+    this.bBack.hidden=!(t==='yt'&&!!this.sr&&!!v);
+    this.bReload.disabled=!ok;
+    this.note.hidden=!((t==='web'||t==='cast')&&ok&&!noteDismissed);
+    this.syncFrame();
+  }
+  setActive(a){ this.active=a; this.syncFrame(); }
+  setFocused(f){
+    this.bFocus.setAttribute('aria-pressed',String(f));
+    this.bFocus.innerHTML=f?I.shrink:I.expand;
+    const lbl=f?'Thu nhỏ về bố cục':'Phóng to khung này';
+    this.bFocus.title=lbl; this.bFocus.setAttribute('aria-label',lbl);
+  }
+  syncFrame(force){
+    const want=(this.active&&this.info&&this.info.src)||'';
+    if(!force&&want===this.loaded) return;
+    if(this.frame){this.frame.remove();this.frame=null;}
+    this.loaded=want;
+    if(!want) return;
+    const f=document.createElement('iframe');
+    f.title=this.title();
+    f.allow='autoplay; encrypted-media; picture-in-picture; fullscreen; clipboard-write';
+    f.allowFullscreen=true;
+    f.referrerPolicy='strict-origin-when-cross-origin';
+    f.src=want;
+    this.body.append(f); this.frame=f;
+  }
+}
+
+/* ---------- Tìm kiếm YouTube (YouTube Data API v3) ---------- */
+/* >>> DÁN KHÓA YOUTUBE DATA API V3 VÀO GIỮA HAI DẤU NHÁY BÊN DƯỚI <<<
+   Khi có khóa ở đây, mọi người mở trang đều tìm kiếm được mà không phải nhập gì.
+   Nên giới hạn khóa theo "HTTP referrers" (tên miền của trang) trong Google Cloud Console. */
+const BUILTIN_YT_KEY='';
+const KEYS='dakhung.ytkey';
+const getKey=()=>{let k='';try{k=localStorage.getItem(KEYS)||''}catch{}return k||BUILTIN_YT_KEY};
+const unent=s=>{const t=document.createElement('textarea');t.innerHTML=String(s||'');return t.value};
+function apiErr(j){
+  const e=j&&j.error||{}, reason=(e.errors&&e.errors[0]&&e.errors[0].reason)||'', msg=e.message||'';
+  if(/quota|limitExceeded/i.test(reason)) return {err:'Đã hết hạn mức tìm kiếm miễn phí hôm nay. Hạn mức được đặt lại mỗi ngày.'};
+  if(reason==='ipRefererBlocked'||/referer/i.test(msg)) return {err:'Khóa đang bị giới hạn theo tên miền nên không dùng được ở địa chỉ này. Hãy thêm địa chỉ trang vào danh sách HTTP referrers của khóa. Mở file trực tiếp trên máy cũng sẽ bị chặn.',keyIssue:true};
+  if(reason==='keyInvalid'||/API key not valid/i.test(msg)) return {err:'Khóa API không hợp lệ. Hãy kiểm tra lại khóa.',keyIssue:true};
+  if(reason==='accessNotConfigured'||/has not been used|is disabled/i.test(msg)) return {err:'Khóa này chưa bật YouTube Data API v3. Hãy bật API trong dự án rồi thử lại.',keyIssue:true};
+  return {err:'YouTube báo lỗi'+(msg?': '+msg:'.')};
+}
+function resultsHTML(sr){
+  const big=I.yt.replace('width="18" height="18"','width="40" height="40"');
+  const ext=`<a class="chip" href="https://www.youtube.com/results?search_query=${enc(sr.q)}" target="_blank" rel="noopener">Tìm trên YouTube</a>`;
+  if(sr.err==='nokey') return `<div class="res-msg">${big}<h3>Cần khóa YouTube Data API</h3><p>Để tìm “${esc(sr.q)}”, hãy nhập khóa API miễn phí. Khóa chỉ lưu trong trình duyệt này.</p><div class="chips"><button type="button" class="chip" data-act="key">Nhập khóa API</button>${ext}</div></div>`;
+  let s=`<div class="res-head">Kết quả cho “${esc(sr.q)}”</div>`;
+  if(sr.err) s+=`<p class="err">${esc(sr.err)}</p><div class="chips"><button type="button" class="chip" data-act="retry">Thử lại</button>${sr.keyIssue?'<button type="button" class="chip" data-act="key">Nhập khóa API</button>':''}${ext}</div>`;
+  else if(!sr.loading&&!sr.items.length) s+='<p class="muted">Không tìm thấy video nào phát được trong khung.</p>';
+  if(sr.items.length) s+='<div class="res-grid">'+sr.items.map(it=>`<button type="button" class="res" data-id="${esc(it.id)}"><img src="${esc(it.th)}" alt="" loading="lazy"><span class="res-x"><span class="res-t">${esc(it.title)}</span><span class="res-c">${esc(it.ch)}</span></span></button>`).join('')+'</div>';
+  if(sr.loading) s+='<p class="muted">Đang tìm…</p>';
+  else if(sr.next&&!sr.err) s+='<div class="chips more"><button type="button" class="chip" data-act="more">Tải thêm</button></div>';
+  return s;
+}
+function retryNoKey(){ panes.forEach(p=>{ if(p.sr&&(p.sr.err==='nokey'||p.sr.keyIssue)) p.search(p.sr.q); }); }
+
+function geo(p){
+  if(!navigator.geolocation){toast('Thiết bị không hỗ trợ định vị.');return;}
+  navigator.geolocation.getCurrentPosition(
+    r=>p.go(r.coords.latitude.toFixed(6)+','+r.coords.longitude.toFixed(6)),
+    ()=>toast('Không lấy được vị trí. Hãy cho phép định vị cho trang này.'),
+    {enableHighAccuracy:true,timeout:10000}
+  );
+}
+
+/* ---------- Kéo đổi chỗ khung ---------- */
+function paneAt(x,y){
+  for(let i=0;i<state.n;i++){
+    const r=panes[i].el.getBoundingClientRect();
+    if(x>=r.left&&x<=r.right&&y>=r.top&&y<=r.bottom) return panes[i];
+  }
+  return null;
+}
+function startDrag(p,e){
+  if(e.button!==0||focus||state.n<2) return;
+  e.preventDefault();
+  const g=e.currentTarget;
+  g.setPointerCapture(e.pointerId);
+  document.body.classList.add('dragging');
+  p.el.classList.add('drag-src');
+  ghost.textContent=p.title(); ghost.hidden=false;
+  let target=null;
+  const mv=ev=>{
+    ghost.style.transform=`translate(${ev.clientX+14}px,${ev.clientY+14}px)`;
+    const t=paneAt(ev.clientX,ev.clientY);
+    const nt=(t&&t!==p)?t:null;
+    if(nt!==target){ if(target) target.el.classList.remove('drop'); target=nt; if(target) target.el.classList.add('drop'); }
+  };
+  const up=()=>{
+    g.removeEventListener('pointermove',mv);
+    g.removeEventListener('pointerup',up);
+    g.removeEventListener('pointercancel',up);
+    document.body.classList.remove('dragging');
+    p.el.classList.remove('drag-src');
+    if(target) target.el.classList.remove('drop');
+    ghost.hidden=true;
+    if(target){
+      const a=panes.indexOf(p), b=panes.indexOf(target);
+      [panes[a],panes[b]]=[panes[b],panes[a]];
+      layout(); save();
+    }
+  };
+  mv(e);
+  g.addEventListener('pointermove',mv);
+  g.addEventListener('pointerup',up);
+  g.addEventListener('pointercancel',up);
+}
+
+/* ---------- Tay kéo chia khung ---------- */
+const pool=[];
+function nudge(d,delta){
+  const n=d.node,i=d.i,sum=n.s[i]+n.s[i+1];
+  const a=clamp(n.s[i]+delta,MIN,sum-MIN);
+  n.s[i]=a; n.s[i+1]=sum-a; state.preset='custom';
+  layout(); save();
+}
+function gutterEl(i){
+  if(pool[i]) return pool[i];
+  const g=document.createElement('div');
+  g.className='gut'; g.tabIndex=0; g.setAttribute('role','separator');
+  g.title='Kéo để đổi kích thước. Nhấp đúp để chia đều.';
+  g.addEventListener('pointerdown',e=>{
+    const d=g._d; if(!d||e.button!==0) return;
+    e.preventDefault(); g.setPointerCapture(e.pointerId);
+    document.body.classList.add('dragging'); g.classList.add('on');
+    const horiz=d.dir==='h';
+    const start=horiz?e.clientX:e.clientY;
+    const px=d.total*(horiz?stage.clientWidth:stage.clientHeight);
+    const a0=d.node.s[d.i], sum=a0+d.node.s[d.i+1];
+    const mv=ev=>{
+      const delta=((horiz?ev.clientX:ev.clientY)-start)/px;
+      const a=clamp(a0+delta,MIN,sum-MIN);
+      d.node.s[d.i]=a; d.node.s[d.i+1]=sum-a; state.preset='custom';
+      layout();
+    };
+    const up=()=>{
+      g.removeEventListener('pointermove',mv); g.removeEventListener('pointerup',up); g.removeEventListener('pointercancel',up);
+      document.body.classList.remove('dragging'); g.classList.remove('on'); save();
+    };
+    g.addEventListener('pointermove',mv); g.addEventListener('pointerup',up); g.addEventListener('pointercancel',up);
+  });
+  g.addEventListener('dblclick',()=>{
+    const d=g._d; if(!d) return;
+    const sum=d.node.s[d.i]+d.node.s[d.i+1];
+    d.node.s[d.i]=sum/2; d.node.s[d.i+1]=sum/2; state.preset='custom'; layout(); save();
+  });
+  g.addEventListener('keydown',e=>{
+    const d=g._d; if(!d) return;
+    const dk=d.dir==='h'?'ArrowLeft':'ArrowUp', ik=d.dir==='h'?'ArrowRight':'ArrowDown';
+    if(e.key!==dk&&e.key!==ik) return;
+    e.preventDefault(); nudge(d,e.key===ik?0.02:-0.02);
+  });
+  stage.append(g); pool[i]=g; return g;
+}
+
+/* ---------- Vẽ bố cục ---------- */
+function layout(){
+  const n=state.n, out={panes:[],gutters:[]};
+  place(state.tree,0,0,1,1,out,state.flip);
+  if(focus&&panes.indexOf(focus)>=n) focus=null;
+  panes.forEach((p,i)=>{
+    const act=i<n;
+    p.setActive(act);
+    p.el.hidden=!act;
+    p.setFocused(focus===p);
+    if(!act) return;
+    let r=out.panes[i], vis=true;
+    if(focus){ if(p===focus) r={x:0,y:0,w:1,h:1}; else vis=false; }
+    const s=p.el.style;
+    s.left=r.x*100+'%'; s.top=r.y*100+'%'; s.width=r.w*100+'%'; s.height=r.h*100+'%';
+    s.visibility=vis?'':'hidden'; s.pointerEvents=vis?'':'none'; s.zIndex=focus===p?'2':'';
+  });
+  const gs=focus?[]:out.gutters;
+  pool.forEach(g=>{g.hidden=true;g._d=null});
+  gs.forEach((d,i)=>{
+    const g=gutterEl(i); g._d=d; g.hidden=false;
+    const hz=d.dir==='h';
+    g.className='gut '+(hz?'hz':'vt')+(g.classList.contains('on')?' on':'');
+    g.setAttribute('aria-orientation',hz?'vertical':'horizontal');
+    g.setAttribute('aria-label',hz?'Đổi độ rộng hai khung':'Đổi chiều cao hai khung');
+    const s=g.style;
+    if(hz){ s.left=d.x*100+'%'; s.top=d.y*100+'%'; s.height=d.len*100+'%'; s.width=''; s.marginTop=''; }
+    else { s.top=d.y*100+'%'; s.left=d.x*100+'%'; s.width=d.len*100+'%'; s.height=''; s.marginLeft=''; }
+  });
+  syncToolbar();
+}
+
+/* ---------- Thanh công cụ ---------- */
+const lay=$('#layouts');
+function miniIcon(tree){
+  const out={panes:[],gutters:[]};
+  place(tree,0,0,1,1,out,state.flip);
+  const W=30,H=20,g=1.5;
+  const r=out.panes.map(q=>`<rect x="${(q.x*W+g).toFixed(1)}" y="${(q.y*H+g).toFixed(1)}" width="${(q.w*W-2*g).toFixed(1)}" height="${(q.h*H-2*g).toFixed(1)}" rx="2" fill="currentColor"/>`).join('');
+  return `<svg viewBox="0 0 ${W} ${H}" width="30" height="20" aria-hidden="true">${r}</svg>`;
+}
+function drawIcons(){
+  lay.querySelectorAll('.lay').forEach(b=>{
+    const p=PRESETS.find(x=>x.id===b.dataset.id);
+    b.innerHTML=miniIcon(p.tree())+`<small>${p.label}</small>`;
+  });
+}
+function syncToolbar(){
+  lay.querySelectorAll('.lay').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.id===state.preset)));
+  $('#theme .ic').innerHTML=state.theme==='dark'?I.sun:I.moon;
+  document.documentElement.dataset.theme=state.theme;
+  const mc=document.querySelector('meta[name="theme-color"]'); if(mc) mc.content=state.theme==='dark'?'#0b0f17':'#e9edf4';
+}
+function setPreset(id){
+  const p=PRESETS.find(x=>x.id===id); if(!p) return;
+  state.preset=id; state.n=p.n; state.tree=p.tree();
+  layout(); save();
+}
+
+/* ---------- Khởi động ---------- */
+const init=load()||defaults();
+state=init.st;
+PRESETS.forEach(p=>{
+  const b=document.createElement('button');
+  b.type='button'; b.className='btn lay'; b.dataset.id=p.id; b.title=p.name; b.setAttribute('aria-label',p.name);
+  b.addEventListener('click',()=>setPreset(p.id));
+  lay.append(b);
+});
+panes=init.pd.map(d=>new Pane(d));
+$('#flip .ic').innerHTML=I.rotate;
+$('#save .ic').innerHTML=I.save;
+$('#fs .ic').innerHTML=I.full;
+drawIcons();
+
+$('#flip').addEventListener('click',()=>{state.flip=!state.flip;drawIcons();layout();save()});
+$('#theme').addEventListener('click',()=>{state.theme=state.theme==='dark'?'light':'dark';syncToolbar();save()});
+$('#save').addEventListener('click',()=>{
+  try{localStorage.setItem(KEY,serialize())}catch{}
+  history.replaceState(null,'','#s='+b64e(serialize()));
+  const url=location.href;
+  const done=()=>toast('Đã lưu vào địa chỉ trang. Hãy đánh dấu trang (bookmark) để lần sau mở lại đúng bố cục.');
+  if(navigator.clipboard&&navigator.clipboard.writeText) navigator.clipboard.writeText(url).then(done,done); else done();
+});
+const fs=$('#fs');
+if(!document.fullscreenEnabled) fs.hidden=true;
+fs.addEventListener('click',()=>{
+  if(document.fullscreenElement) document.exitFullscreen();
+  else document.documentElement.requestFullscreen().catch(()=>toast('Trình duyệt không cho phép toàn màn hình.'));
+});
+const dlg=$('#keydlg'), kin=$('#keyinp'), kst=$('#keystate');
+function keyState(){
+  let own=''; try{own=localStorage.getItem(KEYS)||''}catch{}
+  kst.textContent=own?'Đang dùng khóa riêng lưu trong trình duyệt này.':BUILTIN_YT_KEY?'Đang dùng khóa có sẵn trong trang. Bạn có thể nhập khóa riêng để thay thế.':'Chưa có khóa.';
+}
+function openKey(){
+  keyState(); kin.value='';
+  if(dlg.showModal) dlg.showModal(); else dlg.setAttribute('open','');
+  kin.focus();
+}
+$('#key .ic').innerHTML=I.key;
+$('#key').addEventListener('click',openKey);
+$('#keyclose').addEventListener('click',()=>dlg.close());
+$('#keydel').addEventListener('click',()=>{ try{localStorage.removeItem(KEYS)}catch{} keyState(); kin.value=''; toast('Đã xóa khóa.'); });
+$('#keyform').addEventListener('submit',e=>{
+  e.preventDefault();
+  const v=kin.value.trim();
+  if(!v){ toast('Hãy dán khóa API vào ô.'); return; }
+  if(!/^[\w-]{20,}$/.test(v)){ toast('Khóa có vẻ chưa đúng định dạng.'); return; }
+  try{ localStorage.setItem(KEYS,v); }catch{ toast('Không lưu được khóa trong trình duyệt này.'); return; }
+  dlg.close(); toast('Đã lưu khóa YouTube.'); retryNoKey();
+});
+layout();
+})();
+</script>
+</body>
+</html>
